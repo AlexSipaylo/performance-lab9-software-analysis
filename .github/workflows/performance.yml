@@ -1,0 +1,60 @@
+name: Performance smoke
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'tests/**'
+      - '.github/workflows/performance.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'tests/**'
+      - '.github/workflows/performance.yml'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: grafana/setup-k6-action@v1
+      - name: Start test service
+        run: |
+          PERF_MODE=baseline python app/server.py > server.log 2>&1 &
+          echo $! > server.pid
+          python - <<'PY'
+          import time, urllib.request
+          for _ in range(40):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=1) as r:
+                      if r.status == 200:
+                          break
+              except Exception:
+                  time.sleep(0.25)
+          else:
+              raise SystemExit('Server readiness timeout')
+          PY
+      - name: Performance smoke and gate
+        run: k6 run --summary-export=smoke-summary.json tests/smoke.js
+        env:
+          BASE_URL: http://127.0.0.1:8765
+      - name: Performance Gate
+        run: k6 run --summary-export=performance-gate-summary.json tests/performance-gate.js
+        env:
+          BASE_URL: http://127.0.0.1:8765
+      - name: Attach diagnostic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-performance-results
+          path: |
+            smoke-summary.json
+            performance-gate-summary.json
+            server.log
+          if-no-files-found: ignore

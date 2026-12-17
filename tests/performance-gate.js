@@ -3,7 +3,7 @@ import { check, sleep } from 'k6';
 
 const BASE_URL = __ENV.BASE_URL || 'http://127.0.0.1:8765';
 
-const REPORT_P95_LIMIT_MS = Number(__ENV.REPORT_P95_LIMIT_MS || 60);
+const REPORT_P95_LIMIT_MS = Number(__ENV.REPORT_P95_LIMIT_MS || 0.001);
 
 export const options = {
     vus: 2,
